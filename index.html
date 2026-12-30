@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kalki Super Market – Billing</title>
+<style>
+:root{--leaf:#14532d;--turmeric:#f2b705;--bg:#eef3ee;--card:#fff;--ink:#17231b;--line:#c5d3c8}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:15px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:var(--leaf);color:#fff;padding:16px 24px;border-bottom:6px solid var(--turmeric)}
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:20px;max-width:1100px;margin:20px auto;padding:0 16px}
+section{background:var(--card);padding:20px;border:1px solid var(--line);border-radius:6px}
+label{display:block;font-weight:600;margin-bottom:10px}
+input,select{width:100%;padding:9px;font:inherit;border:1px solid var(--line);border-radius:4px}
+button{font:inherit;font-weight:600;padding:10px 14px;border:0;border-radius:4px;background:var(--leaf);color:#fff;cursor:pointer}
+.alt{background:var(--turmeric);color:var(--ink)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
+#error{color:#b00020;min-height:1.5em}
+.center{text-align:center;border-bottom:2px dashed var(--line);padding-bottom:10px;margin-bottom:10px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;margin:10px 0;font-variant-numeric:tabular-nums}
+th,td{padding:6px 4px;border-bottom:1px solid var(--line);text-align:right}
+th:first-child,td:first-child{text-align:left}
+td button{padding:2px 8px;background:#b00020}
+.totals{text-align:right}
+.grand{font-size:1.4rem;font-weight:700;color:var(--leaf)}
+footer{text-align:center;border-top:2px dashed var(--line);margin-top:14px;padding-top:10px;font-size:.85rem}
+@media(max-width:760px){main{grid-template-columns:minmax(0,1fr)}}
+@media print{body{background:#fff}header,.no-print{display:none!important}main{display:block;margin:0}section{border:0}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Kalki Super Market</h1>
+  <p>Being open, honest and fair in all our relationships</p>
+</header>
+<main>
+  <section class="no-print">
+    <div class="two">
+      <label>Branch<select id="branch"><option>Tirupur – Branch 1</option><option>Tirupur – Branch 2</option></select></label>
+      <label>Customer<input id="customer" placeholder="Walk-in customer"></label>
+    </div>
+    <form id="form">
+      <label>Category<select id="category">
+        <option>Vegetables</option><option>Ice Cream</option><option>Bakery and Dairy</option><option>Groceries</option><option>Fruits</option>
+        <option>Sports Items</option><option>Toys and Gifts</option><option>Eversilver Items</option><option>Stationary Items</option><option>Household Plastics</option>
+      </select></label>
+      <label>Item name<input id="name" required></label>
+      <div class="two">
+        <label>Price (₹, incl. GST)<input id="price" type="number" min="0.01" step="0.01" required></label>
+        <label>Quantity / kg<input id="qty" type="number" min="0.001" step="0.001" value="1" required></label>
+      </div>
+      <label>GST rate<select id="gst"><option value="0">0%</option><option value="5" selected>5%</option><option value="18">18%</option><option value="40">40%</option></select></label>
+      <p id="error" role="alert"></p>
+      <div class="actions">
+        <button>Add item</button>
+        <button type="button" class="alt" id="print">Print bill</button>
+        <button type="button" class="alt" id="new">New bill</button>
+      </div>
+    </form>
+  </section>
+
+  <section>
+    <div class="center">
+      <h2>Kalki Super Market</h2>
+      <p id="showBranch"></p>
+      <p>+91 75228 22522, +91 94885 91122<br>ksmkurinji@gmail.com</p>
+      <p>Open all days, 7 AM to 9.30 PM</p>
+    </div>
+    <p>Bill no: <b id="billNo"></b><br>Date: <span id="date"></span><br>Customer: <span id="showCustomer"></span></p>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>Item</th><th>Rate</th><th>Qty</th><th>GST</th><th>Amount</th><th class="no-print"></th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <div class="totals">
+      <p>Taxable value: ₹<span id="taxable"></span></p>
+      <p>CGST: ₹<span id="cgst"></span></p>
+      <p>SGST: ₹<span id="sgst"></span></p>
+      <p class="grand">Total: ₹<span id="total"></span></p>
+    </div>
+    <footer>Thank you for shopping with us. Your reviews are always welcome.<br>Developed and Designed by Coderplays</footer>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let items = [];
+let number = 1001;
+try { number = Number(localStorage.getItem('ksmBillNo')) || 1001; } catch (e) {}
+
+function header() {
+  $('showBranch').textContent = $('branch').value;
+  $('showCustomer').textContent = $('customer').value.trim() || 'Walk-in customer';
+  $('billNo').textContent = 'KSM-' + number;
+  $('date').textContent = new Date().toLocaleString('en-IN');
+}
+
+function render() {
+  $('rows').textContent = '';
+  let total = 0, tax = 0;
+  items.forEach((it, i) => {
+    const amount = Math.round(it.price * it.qty * 100) / 100;
+    total += amount;
+    tax += amount * it.gst / (100 + it.gst);
+    const tr = $('rows').insertRow();
+    [it.name, it.price.toFixed(2), it.qty, it.gst + '%', amount.toFixed(2)]
+      .forEach(v => tr.insertCell().textContent = v);
+    const cell = tr.insertCell();
+    cell.className = 'no-print';
+    const del = document.createElement('button');
+    del.textContent = '×';
+    del.setAttribute('aria-label', 'Remove ' + it.name);
+    del.onclick = () => { items.splice(i, 1); render(); };
+    cell.append(del);
+  });
+  $('taxable').textContent = (total - tax).toFixed(2);
+  $('cgst').textContent = (tax / 2).toFixed(2);
+  $('sgst').textContent = (tax / 2).toFixed(2);
+  $('total').textContent = total.toFixed(2);
+}
+
+$('form').onsubmit = e => {
+  e.preventDefault();
+  const name = $('name').value.trim();
+  if (!name) { $('error').textContent = 'Enter an item name.'; return; }
+  $('error').textContent = '';
+  items.push({ name, category: $('category').value, price: +$('price').value, qty: +$('qty').value, gst: +$('gst').value });
+  $('name').value = $('price').value = '';
+  $('qty').value = 1;
+  $('name').focus();
+  render();
+};
+$('branch').onchange = $('customer').oninput = header;
+$('print').onclick = () => {
+  if (!items.length) { $('error').textContent = 'Add an item before printing.'; return; }
+  header();
+  window.print();
+};
+$('new').onclick = () => {
+  if (items.length) {
+    number++;
+    try { localStorage.setItem('ksmBillNo', number); } catch (e) {}
+  }
+  items = [];
+  $('customer').value = '';
+  header();
+  render();
+};
+header();
+render();
+</script>
+</body>
+</html>
